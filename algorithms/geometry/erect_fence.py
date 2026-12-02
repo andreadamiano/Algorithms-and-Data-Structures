@@ -82,7 +82,7 @@ def erect_fence(trees: list):
     for index in range(1, len_trees):
         tree = trees[index]
 
-        while len(hull) > 2 and polar_angle(hull[-2], tree) -  polar_angle(hull[-2], hull[-1]) < 0:
+        while len(hull) > 2 and polar_angle(hull[-2], tree) -  polar_angle(hull[-2], hull[-1]) < 0: #if the new tree is rotated clockwise with respect to the prev prev tree pop the prev tree 
             hull.pop()
 
         hull.append(tree)
