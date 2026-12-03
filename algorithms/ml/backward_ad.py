@@ -13,13 +13,13 @@ class Node:
 
         def _backward():
             """Set the gradient of the children nodes using the chain rule"""
-            ## formula: dL/da = dL/dout * dout/da
-            ## where:
-            ## dL/dout: the gradient flowing from the downstream (closer to the loss)
-            ## dout/da: the local gradient, where out = (a + b) -> d(a + b)/da = 1 (how much the output of the current node changes if we change the input)
-            ## L represent the loss function (which is compose of many smaller functions bulding the compotuational grapph)
-            ## out is the output of the current node 
-            self.grad += 1.0 * out.grad #out.grad represent the downstream accumulated gradient
+            #formula: dL/da = dL/dout * dout/da
+            #where:
+            #dL/dout: the gradient flowing from downstream (adjoint), it measures how much the final loss changes with respect to the node's output 
+            #dout/da: the local gradient, where out = (a + b) -> d(a + b)/da = 1, it measures how much the output of the current node changes if we change the input
+            #L represent the loss function (which is compose of many smaller functions bulding the compotuational grapph)
+            #out is the output of the current node 
+            self.grad += 1.0 * out.grad #out.grad represent the incoming accumulated gradient from downstream (dL/dout)
             other.grad += 1.0 * out.grad
 
         out._backward =_backward
@@ -64,7 +64,7 @@ class Node:
         return out
     
     def _build_graph(self, node: "Node", graph: list = [], visited: set["Node"] = set()):
-            """Perform post-order dfs to topological sort the computational graph, to get the order in which the nodes must be processed"""
+            """Perform post-order dfs to topological sort the computational graph"""
     
             if node not in visited:
                 visited.add(node)
@@ -79,10 +79,10 @@ class Node:
     def backward(self):
 
         graph = self._build_graph(self)
-        print(f"Computed graph: {graph}")   
+        print(f"Computational graph: {graph}")   
         
-        #visit each node in the computed topological order (reversed) and accumulate gradients
-        self.grad = 1.0 #initialize the gradient of the last node of the computational graph  (seeding   )
+        #visit each node of the computational graph in reverse topological order and accumulate gradients going backward
+        self.grad = 1.0 #initialize the gradient of the last node of the computational graph (seeding)
         for node in reversed(graph):
             node: Node
             print(node)
