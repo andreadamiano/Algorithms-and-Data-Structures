@@ -7,17 +7,16 @@ using namespace std;
 //compute the minimum number of mulitplications required 
 int matrixChainOrder(const vector<int>& p)
 {
-    int n = p.size()-1; //number of matrix 
+    int n = p.size()-1; //number of matrices to be multiplied
     vector<vector <int> > dp (n+1, vector<int>(n+1, 0)); //dp[i][j] represent the smallest cost to multiply the matrices i:j
 
-    for (int j=2; j< n+1; ++j)
+    for (int j=2; j< n+1; ++j) //start from the 1st dimension of the 2nd matrix
     {
-        for (int i=j-1; i >= 1; --i)
+        for (int i=j-1; i >= 1; --i) //start from the 2nd dimension of the 1st matrix
         {
-            //dp[i][j] is the cost of multiplying the matrix i times the matrix j 
             dp[i][j] = INT_MAX; //initialize upper triangular matrix to infinity
 
-            //since matrix mulitplication is associative (but the cost is not) try all possible splits k between i and and j (divide and conquer approach) and memoize the min cost
+            //since matrix mulitplication is associative (but the cost is not) try all possible splits k between i and and j (divide and conquer approach) and save the min cost
             for (int k=i; k<j; ++k)
             {
                 //dp[i][k] + dp[k + 1][j] was the optimal cost to multiply i:k and k+1:j
