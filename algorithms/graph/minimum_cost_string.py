@@ -23,11 +23,11 @@ def minimum_cost(source, target, original, changed, cost):
         dist[i][i] = 0
 
     #compute the shortest path of each node to each node (floyd-warshall algorithm)
-    #the stepping stone should be the outer most loop, since it allow finding for each allowed set of stepping stones the shortest paths across all pairs of nodes before visiting the next stepping stone
-    # if the stepping stone loop were an inner loop, each (source, dest) pair would be evaluated across all stepping stones before other pairs have been updated with those stepping stones (and would never be revisited afterward), leading to an incorrect result
-    #therefore looping over teh stepping stone in the outermost loop ensures monotonic improvement across phases and complete shortest-path coverage once all stepping stones are processed
-    #tihs is because the same path can be monotonacally imporved tryig different intermediate stepping stones after the best local path using other stepping stone is completed
-    #this is because dist[source][dest] can keep improving as new stepping stones are tried after sub-paths from earlier stepping-stone phases have been updated
+    #the algorithm uses a greedy approach to find the min distance between 2 nodes by iteratively perform relaxation of the distance exploring a stepping stone to reach the destination node
+    #the stepping discovery stone should be the outer most loop, since it allow improving the current shortest path across all source-dest pair of nodes 
+    #this will ensures monotonic improvement and ensure finding the shortest path once all stepping stones are processed
+    #this is because dist[source][dest] can keep improving as new stepping stones are tried 
+    #if the stepping stone loop were in an inner loop, each source-dest pair would be evaluated only once before other stepping stone could have improved the current min path
     for k in range(incremental_id): #the idea is to check if the current node could be used as a "stepping stone" to help a node reach another node
         for i in range(incremental_id):
             if dist[i][k] < INF:
