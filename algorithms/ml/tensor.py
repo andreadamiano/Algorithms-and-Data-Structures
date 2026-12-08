@@ -1,24 +1,273 @@
+from __future__ import annotations
+from typing import Callable
 import numpy as np
+import sys
 
 class Tensor:
-    def __init__(self, data, requires_grad = True):
-        self.data = np.array(data) #wrap data into numpy objects 
+    def __init__(self, data, dtype = np.float32, requires_grad = True):
+        if isinstance(data, Tensor):
+            data = data.data
+
+        elif isinstance(data, (list, tuple)) and len(data) > 0 and isinstance(data[0], Tensor):
+            data = np.stack([t.data for t in data])
+
+        self.data = np.array(data, dtype=dtype) #wrap data into numpy objects 
         self.shape = self.data.shape
         self.size = self.data.size
         self.requires_grad = requires_grad
+        self.dtype = dtype
+        self.grad = 0.0
+        self.parents = [] #parent tensors in the computational graph
+        self._backward: Callable = lambda : None
+
+    def _unbroadcast(self, grad: np, target_shape):
+        """
+        Restore tensor grad to the target shape, since operation may need to broadcast certain dimensions of the input tensor.
+        From the chain rule: dL/dx = sum(dL/dzm * dzm/dx)
+        """ 
+        if not isinstance(grad, Tensor):
+            return grad
+
+        #collapse the outermost dimensions to get the desired number of dimension
+        while  grad.shape > len(target_shape): 
+            grad = grad.sum(axis=0)
+
+        #sum dimensions with size 1 to get the desired shape
+        for axis, dim in enumerate(target_shape):
+            if dim == 1:
+                grad = grad.sum(axis=axis, keepdims=True) 
+
+        return grad.reshape(target_shape) #reshape to ensure the unbroadcasted grad has the same shape as desired
 
     def __add__(self, other):
         """
-        Add 2 tensors element wise, while supporting broadcasting
-        The general rule is that: shapes are compared from right to left, broadcasting is allowed only if they’re equal or if one of them is 1 (missing dimensions are treated as 1)
+        Add 1 tensors with another tensor (or a scalar) element wise, while supporting broadcasting.
         """
-        if isinstance(other, Tensor):
-            return Tensor(self.data + other.data) #numpy will handle broadscasting
 
-        else: #scalar
-            return Tensor(self.data + other)  #scalar broadcasting
+        if isinstance(other, Tensor):
+            requires_grad = self.requires_grad or other.requires_grad
+            dtype = np.promote_types(self.dtype, other.dtype) #get the smallest data type that allow to represent both values
+            out = Tensor(self.data + other.data, dtype=dtype, requires_grad=requires_grad) #numpy will handle broadscasting
+
+            def _backward(): 
+                if self.requires_grad:
+                    self.grad += self._unbroadcast(out.grad, self.shape)
+
+                if other.requires_grad:
+                    other.grad += self._unbroadcast(out.grad, other.shape)
+
+            out._backward = _backward
+            
+            #keep track of the computational graph
+            out.parents.extend([self, other])
+
+        else: 
+            requires_grad = self.requires_grad 
+            dtype = np.promote_types(self.dtype, np.asarray(other).dtype) #get the smallest data type that allow to represent both values
+            out = Tensor(self.data + other, dtype=dtype, requires_grad=requires_grad) #numpy will handle broadscasting
+
+            def _backward(): 
+                if self.requires_grad:
+                    self.grad += self._unbroadcast(out.grad, self.shape)
+
+            out._backward = _backward
+            
+            #keep track of the computational graph
+            out.parents.append(self)
+            
+        return out
+
+    def __radd__(self, other):
+        """
+        This dunder method gets called when __add__ retusn NotImplemented and calls other.__radd__(self). In this case self is the Tensor and other the scalar. 
+        Add a scalar by a tensor element wise, while supporting broadcasting.
+        """
+        requires_grad = self.requires_grad 
+        dtype = np.promote_types(self.dtype, np.asarray(other).dtype) #get the smallest data type that allow to represent both values
+        out = Tensor(other + self.data, dtype=dtype, requires_grad=requires_grad) #numpy will handle broadscasting
+
+        def _backward(): 
+            if self.requires_grad:
+                self.grad += self._unbroadcast(out.grad, self.shape)
+
+        out._backward = _backward
         
-    def matmul(self, other: "Tensor"):
+        #keep track of the computational graph
+        out.parents.append(self)
+        return out
+
+    def __sub__(self, other):
+        """
+        Subtract 1 tensors with another tensor (or a scalar) element wise, while supporting broadcasting.
+        """
+
+        if isinstance(other, Tensor):
+            requires_grad = self.requires_grad or other.requires_grad
+            dtype = np.promote_types(self.dtype, other.dtype) #get the smallest data type that allow to represent both values
+            out = Tensor(self.data - other.data, dtype=dtype, requires_grad=requires_grad) #numpy will handle broadscasting
+
+            def _backward(): 
+                if self.requires_grad:
+                    self.grad += self._unbroadcast(out.grad, self.shape)
+
+                if other.requires_grad:
+                    other.grad += self._unbroadcast(-out.grad, other.shape)
+
+            out._backward = _backward
+            
+            #keep track of the computational graph
+            out.parents.extend([self, other])
+
+        else: 
+            requires_grad = self.requires_grad 
+            dtype = np.promote_types(self.dtype, np.asarray(other).dtype) #get the smallest data type that allow to represent both values
+            out = Tensor(self.data - other, dtype=dtype, requires_grad=requires_grad) #numpy will handle broadscasting
+
+            def _backward(): 
+                if self.requires_grad:
+                    self.grad += self._unbroadcast(out.grad, self.shape)
+
+            out._backward = _backward
+            
+            #keep track of the computational graph
+            out.parents.append(self)
+            
+        return out
+
+    def __rsub__(self, other):
+        """
+        This dunder method gets called when __sub__ retusn NotImplemented and calls other.__rsub__(self). In this case self is the Tensor and other the scalar. 
+        Subtract a scalar by a tensor element wise, while supporting broadcasting.
+        """
+        requires_grad = self.requires_grad 
+        dtype = np.promote_types(self.dtype, np.asarray(other).dtype) #get the smallest data type that allow to represent both values
+        out = Tensor(other - self.data, dtype=dtype, requires_grad=requires_grad) #numpy will handle broadscasting
+
+        def _backward(): 
+            if self.requires_grad:
+                self.grad += self._unbroadcast(-out.grad, self.shape)
+
+        out._backward = _backward
+        
+        #keep track of the computational graph
+        out.parents.append(self)
+        return out
+
+    def __mul__(self, other):
+        """
+        Multiply 1 tensors with another tensor (or a scalar) element wise, while supporting broadcasting.
+        """
+
+        if isinstance(other, Tensor):
+            requires_grad = self.requires_grad or other.requires_grad
+            dtype = np.promote_types(self.dtype, other.dtype) #get the smallest data type that allow to represent both values
+            out = Tensor(self.data * other.data, dtype=dtype, requires_grad=requires_grad) #numpy will handle broadscasting
+
+            def _backward(): 
+                if self.requires_grad:
+                    self.grad += self._unbroadcast(out.grad * other.data, self.shape)
+
+                if other.requires_grad:
+                    other.grad += self._unbroadcast(out.grad * self.data, other.shape)
+
+            out._backward = _backward
+            
+            #keep track of the computational graph
+            out.parents.extend([self, other])
+
+        else: 
+            requires_grad = self.requires_grad 
+            dtype = np.promote_types(self.dtype, np.asarray(other).dtype) #get the smallest data type that allow to represent both values
+            out = Tensor(self.data * other, dtype=dtype, requires_grad=requires_grad) #numpy will handle broadscasting
+
+            def _backward(): 
+                if self.requires_grad:
+                    self.grad += self._unbroadcast(out.grad * other, self.shape)
+
+            out._backward = _backward
+            
+            #keep track of the computational graph
+            out.parents.append(self)
+            
+        return out
+
+    def __rmul__(self, other):
+        """
+        This dunder method gets called when __mul__ retusn NotImplemented and calls other.__rmul__(self). In this case self is the Tensor and other the scalar. 
+        Multiply a scalar by a tensor element wise, while supporting broadcasting.
+        """
+        requires_grad = self.requires_grad 
+        dtype = np.promote_types(self.dtype, np.asarray(other).dtype) #get the smallest data type that allow to represent both values
+        out = Tensor(other * self.data, dtype=dtype, requires_grad=requires_grad) #numpy will handle broadscasting
+
+        def _backward(): 
+            if self.requires_grad:
+                self.grad += self._unbroadcast(-out.grad * other, self.shape)
+
+        out._backward = _backward
+        
+        #keep track of the computational graph
+        out.parents.append(self)
+        return out
+
+    def __truediv__(self, other):
+        """
+        Divide 1 tensors with another tensor (or a scalar) element wise, while supporting broadcasting.
+        """
+
+        if isinstance(other, Tensor):
+            requires_grad = self.requires_grad or other.requires_grad
+            dtype = np.promote_types(self.dtype, other.dtype) #get the smallest data type that allow to represent both values
+            out = Tensor(self.data / other.data, dtype=dtype, requires_grad=requires_grad) #numpy will handle broadscasting
+
+            def _backward(): 
+                if self.requires_grad:
+                    self.grad += self._unbroadcast(out.grad / other.data, self.shape)
+
+                if other.requires_grad:
+                    other.grad += self._unbroadcast(-out.grad * self.data / (other.data**2), other.shape)
+
+            out._backward = _backward
+            
+            #keep track of the computational graph
+            out.parents.extend([self, other])
+
+        else: 
+            requires_grad = self.requires_grad 
+            dtype = np.promote_types(self.dtype, np.asarray(other).dtype) #get the smallest data type that allow to represent both values
+            out = Tensor(self.data / other, dtype=dtype, requires_grad=requires_grad) #numpy will handle broadscasting
+
+            def _backward(): 
+                if self.requires_grad:
+                    self.grad += self._unbroadcast(out.grad / other, self.shape)
+
+            out._backward = _backward
+            
+            #keep track of the computational graph
+            out.parents.append(self)
+            
+        return out
+
+    def __rtruediv__(self, other):
+        """
+        This dunder method gets called when __truediv__ retusn NotImplemented and calls other.__rtruediv__(self). In this case self is the Tensor and other the scalar. 
+        Divide a scalar by a tensor element wise, while supporting broadcasting.
+        """
+        requires_grad = self.requires_grad 
+        dtype = np.promote_types(self.dtype, np.asarray(other).dtype) #get the smallest data type that allow to represent both values
+        out = Tensor(other / self.data, dtype=dtype, requires_grad=requires_grad) #numpy will handle broadscasting
+
+        def _backward(): 
+            if self.requires_grad:
+                self.grad += self._unbroadcast(-out.grad * other / (self.data**2), self.shape)
+
+        out._backward = _backward
+        
+        #keep track of the computational graph
+        out.parents.append(self)
+        return out
+
+    def _validate_matmul(self, other):
         if not isinstance(other, Tensor):
             raise Exception(f"Expected tensor for matrix multiplication, got {type(other)}")
         
@@ -26,9 +275,42 @@ class Tensor:
         if len(self.shape) >= 2 and len(other.shape) >= 2:
             if self.shape[-1] != other.shape[-2]: #the other dimensions on the left are treated as batch dimensions 
                 raise Exception(f"Cannot perform matri mulitplication: {self.data} @ {other.data}, since inner dimensions doesnt match: {self.shape[-1]} != {other.shape[-2]}")
-            
+
+    def __matmul__(self, other: Tensor):
+        """
+        Matrix multiplication between 2 tensors
+        """
+        self._validate_matmul(other)
+        requires_grad = self.requires_grad or other.requires_grad
+        dtype = np.promote_types(self.dtype, np.asarray(other).dtype) #get the smallest data type that allow to represent both values
         result = np.matmul(self.data, other.data)
-        return Tensor(result)
+        out =  Tensor(result, requires_grad=requires_grad, dtype=dtype)
+
+        def _backward(): 
+            #formula: dL/da = dL/dout @ B^T   and dL/db = A^T @ dL/dout
+            #where:
+            #dL/dout: the gradient flowing from downstream (adjoint), with shape (..., m, p) for out = A @ B; it measures how much the final loss L changes with respect to each entry of out
+            #dout/da: for out = A @ B where A has shape (..., m, n) and B has shape (..., n, p), changing a single entry A[i, k] affects the entire row out[i, :] via B[k, :]; contracting over the p columns via dL/dout @ swapaxes(B, -1, -2) sums all downstream paths into shape (..., m, n)
+            #dout/db: changing a single entry B[k, j] affects the entire column out[:, j] via A[:, k]; contracting over the m rows via swapaxes(A, -1, -2) @ dL/dout sums all downstream paths into shape (..., n, p)
+            #L represents the loss function (composed of smaller operations building the computational graph)
+            #out = A @ B is the output of the current matrix multiplication node 
+            if self.requires_grad:
+                grad_self = np.matmul(out.grad, np.swapaxes(other.data, -1, -2)) #instead of using .T which wouild also swap outer dimension for tensor with more then 2 dimension, swap only the first 2 dimensions 
+                self.grad += self._unbroadcast(grad_self, self.shape) #remove any brodcaat from the gradient to ensure it has the same shape of self tensor
+
+            if other.requires_grad:
+                grad_other = np.matmul(np.swapaxes(self.data, -1, -2), out.grad)
+                other.grad += self._unbroadcast(grad_other, other.shape) 
+
+        #keep track of the computational graph
+        out.parents.extend([self, other])
+        return out 
+
+    def matmul(self, other):
+        """
+        Alias for __matmul__
+        """
+        return self.__matmul__(other)
     
     def reshape(self, *shape):
         """Reshape the tensor to new dimensions"""
@@ -70,34 +352,55 @@ class Tensor:
         result = np.mean(self.data, axis=axis, keepdims=keepdims)
         return Tensor(result)
     
-    def __truediv__(self, other: "Tensor"):
-        if isinstance(other, "Tensor"):
-            return Tensor(self.data / other.data)
-        raise Exception(f"Division between {type(self)} and {type(other)} not supported.")
-    
-    def __mul__(self, other):
-        if isinstance(other, "Tensor"):
-            return Tensor(self.data * other.data)
-        raise Exception(f"Multiplication between {type(self)} and {type(other)} not supported.")
+    def _build_graph(self, node: Tensor, graph: list = [], visited: set[Tensor] = set()):
+        """Perform post-order dfs to topological sort the computational graph"""
+        if node not in visited:
+            visited.add(node)
+
+            for parent in node.parents:
+                self._build_graph(parent, graph, visited)
+            
+            graph.append(node)  #post order traversal 
+
+        return graph
+
+    def backward(self): 
+        """
+        Traverse the topological sorted computational graph and accumulate gradients starting from the loss Tensor
+        """
+        graph = self._build_graph(self)
+        print(f"Computational graph:\n {graph}")   
+        
+        #visit each node of the computational graph in reverse topological order and accumulate gradients going backward
+        self.grad = 1.0 #initialize the gradient of the last node of the computational graph (seeding)
+        for node in reversed(graph):
+            node._backward()
+
+    def __repr__(self):
+        return f"data: {self.data}, shape: {self.shape}, requires_grad: {self.requires_grad}".replace("\n", " ")
     
     @property
     def T(self):
         result = self.data.T
         return Tensor(result)
+
+    @property
+    def nbytes(self):
+        """ Return memory usage in bytes"""
+        return self.data.nbytes
     
 
-         
-
 if __name__ == "__main__":
-    import sys
     print(sys.path[0])
 
     #test broadcasting operations
     x = Tensor([[1, 2, 3],[4,5,6]])
     y = Tensor([1,2,3])
     z = x + y
-    # z = x + 5
+    z.backward()
     print(z.data)
+    print(x.grad)
+    print(y.grad)
 
     #test reshape and matrix multiplications
     y.reshape(-1,1) #reshape into a column vector 
