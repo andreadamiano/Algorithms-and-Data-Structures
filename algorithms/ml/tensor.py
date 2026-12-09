@@ -50,6 +50,15 @@ class Tensor:
             out = Tensor(self.data + other.data, dtype=dtype, requires_grad=requires_grad) #numpy will handle broadscasting
 
             def _backward(): 
+                #formula: dL/da = dL/dout * dout/da
+                #where:
+                #dL/dout: the gradient flowing from downstream (adjoint), it measures how much the final loss changes with respect to the node's output 
+                #dout/da and dout/db: the local gradient, where out measures how much the output of the current node changes if we change the input
+                #   d(a + b)/da = 1
+                #   d(a + b)/db = 1
+                #L represent the loss function (composed of many smaller functions bulding the compotuational grapph)
+                #out is the output of the current node 
+          
                 if self.requires_grad:
                     self.grad += self._unbroadcast(out.grad, self.shape)
 
@@ -107,6 +116,15 @@ class Tensor:
             out = Tensor(self.data - other.data, dtype=dtype, requires_grad=requires_grad) #numpy will handle broadscasting
 
             def _backward(): 
+                #formula: dL/da = dL/dout * dout/da
+                #where:
+                #dL/dout: the gradient flowing from downstream (adjoint), it measures how much the final loss changes with respect to the node's output 
+                #dout/da and dout/db: the local gradient, where out measures how much the output of the current node changes if we change the input
+                #   d(a - b)/da = 1
+                #   d(a - b)/db = -1
+                #L represent the loss function (which is compose of many smaller functions bulding the compotuational grapph)
+                #out is the output of the current node 
+          
                 if self.requires_grad:
                     self.grad += self._unbroadcast(out.grad, self.shape)
 
@@ -164,6 +182,15 @@ class Tensor:
             out = Tensor(self.data * other.data, dtype=dtype, requires_grad=requires_grad) #numpy will handle broadscasting
 
             def _backward(): 
+                #formula: dL/da = dL/dout * dout/da
+                #where:
+                #dL/dout: the gradient flowing from downstream (adjoint), it measures how much the final loss changes with respect to the node's output 
+                #dout/da and dout/db: the local gradient, where out measures how much the output of the current node changes if we change the input
+                #   d(a * b)/da = a
+                #   d(a * b)/db = b
+                #L represent the loss function (which is compose of many smaller functions bulding the compotuational grapph)
+                #out is the output of the current node 
+
                 if self.requires_grad:
                     self.grad += self._unbroadcast(out.grad * other.data, self.shape)
 
@@ -202,7 +229,7 @@ class Tensor:
 
         def _backward(): 
             if self.requires_grad:
-                self.grad += self._unbroadcast(-out.grad * other, self.shape)
+                self.grad += self._unbroadcast(out.grad * other, self.shape)
 
         out._backward = _backward
         
@@ -221,6 +248,15 @@ class Tensor:
             out = Tensor(self.data / other.data, dtype=dtype, requires_grad=requires_grad) #numpy will handle broadscasting
 
             def _backward(): 
+                #formula: dL/da = dL/dout * dout/da
+                #where:
+                #dL/dout: the gradient flowing from downstream (adjoint), it measures how much the final loss changes with respect to the node's output 
+                #dout/da and dout/db: the local gradient, where out measures how much the output of the current node changes if we change the input
+                #   d(a / b)/da = 1/b
+                #   d(a / b)/db = a/b**2
+                #L represent the loss function (which is compose of many smaller functions bulding the compotuational grapph)
+                #out is the output of the current node 
+
                 if self.requires_grad:
                     self.grad += self._unbroadcast(out.grad / other.data, self.shape)
 
@@ -287,13 +323,15 @@ class Tensor:
         out =  Tensor(result, requires_grad=requires_grad, dtype=dtype)
 
         def _backward(): 
-            #formula: dL/da = dL/dout @ B^T   and dL/db = A^T @ dL/dout
+            #formula: dL/da = dL/dout * dout/da
             #where:
-            #dL/dout: the gradient flowing from downstream (adjoint), with shape (..., m, p) for out = A @ B; it measures how much the final loss L changes with respect to each entry of out
-            #dout/da: for out = A @ B where A has shape (..., m, n) and B has shape (..., n, p), changing a single entry A[i, k] affects the entire row out[i, :] via B[k, :]; contracting over the p columns via dL/dout @ swapaxes(B, -1, -2) sums all downstream paths into shape (..., m, n)
+            #dL/dout: the gradient flowing from downstream (adjoint), with shape (..., m, p), it measures how much the final loss L changes with respect to each entry of out
+            #dout/da: where A has shape (..., m, n) and B has shape (..., n, p), changing a single entry A[i, k] affects the entire row out[i, :] via B[k, :]; contracting over the p columns via dL/dout @ swapaxes(B, -1, -2) sums all downstream paths into shape (..., m, n)
             #dout/db: changing a single entry B[k, j] affects the entire column out[:, j] via A[:, k]; contracting over the m rows via swapaxes(A, -1, -2) @ dL/dout sums all downstream paths into shape (..., n, p)
+            #   dL/da = dL/dout @ B^T   
+            #   dL/db = A^T @ dL/dout
             #L represents the loss function (composed of smaller operations building the computational graph)
-            #out = A @ B is the output of the current matrix multiplication node 
+            #out is the output of the current node 
             if self.requires_grad:
                 grad_self = np.matmul(out.grad, np.swapaxes(other.data, -1, -2)) #instead of using .T which wouild also swap outer dimension for tensor with more then 2 dimension, swap only the first 2 dimensions 
                 self.grad += self._unbroadcast(grad_self, self.shape) #remove any brodcaat from the gradient to ensure it has the same shape of self tensor
@@ -396,7 +434,7 @@ if __name__ == "__main__":
     #test broadcasting operations
     x = Tensor([[1, 2, 3],[4,5,6]])
     y = Tensor([1,2,3])
-    z = x + y
+    z = x + 2 * y
     z.backward()
     print(z.data)
     print(x.grad)
