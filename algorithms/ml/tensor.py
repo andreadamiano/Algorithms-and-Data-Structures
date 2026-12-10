@@ -341,6 +341,8 @@ class Tensor:
                 grad_other = np.matmul(np.swapaxes(self.data, -1, -2), out.grad)
                 other.grad += self._unbroadcast(grad_other, other.shape) 
 
+        out._backward = _backward
+
         #keep track of the computational graph
         out.parents.extend([self, other])
         return out 
@@ -379,17 +381,49 @@ class Tensor:
             raise Exception(f"Cannot reshape {self.shape} into {new_shape}, element count mismatch")
         
         reshaped_data = np.reshape(self.data, new_shape)
-        return Tensor(reshaped_data)
+        return Tensor(reshaped_data, dtype=self.dtype, requires_grad=self.requires_grad)
     
     def sum(self, axis = None, keepdims = False):
         """Sum tensor along the specified axis"""
         result = np.sum(self.data, axis=axis, keepdims=keepdims)
-        return Tensor(result)
+        out = Tensor(result, dtype=self.dtype, requires_grad=self.requires_grad)
+
+        def _backward(): 
+            if self.requires_grad: 
+                if not keepdims and axis: #expand the data shape first and then brodcast 
+                    axes = (axis,) if isinstance(axis, int) else tuple(axis) #convert axis into a tuple
+                    axes = {ax % self.data.ndim for ax in axes} #normalize data to handle negative axis
+                    shape = {1 if dim in axes else dim  for dim in self.data.shape} 
+                    np.expand_dims(out.grad, shape) #expand the shape before broadcasting
+                    
+                self.grad += np.broadcast_to(out.grad, self.shape) #accumulate the incoming gradient broadcasted back to the original shape
+        
+        out._backward = _backward
+        
+        #keep track of the computational graph
+        out.parents.append(self)
+        return out
     
     def mean(self, axis = None, keepdims = False):
         """Sum tensor along the specified axis"""
         result = np.mean(self.data, axis=axis, keepdims=keepdims)
-        return Tensor(result)
+        out = Tensor(result, dtype=self.dtype, requires_grad=self.requires_grad)
+
+        def _backward(): 
+            if self.requires_grad: 
+                if not keepdims and axis: #expand the data shape first and then brodcast 
+                    axes = (axis,) if isinstance(axis, int) else tuple(axis) #convert axis into a tuple
+                    axes = {ax % self.data.ndim for ax in axes} #normalize data to handle negative axis
+                    shape = {1 if dim in axes else dim  for dim in self.data.shape} 
+                    np.expand_dims(out.grad, shape) #expand the shape before broadcasting
+                    
+                self.grad += np.broadcast_to(out.grad, self.shape) #accumulate the incoming gradient broadcasted back to the original shape
+        
+        out._backward = _backward
+        
+        #keep track of the computational graph
+        out.parents.append(self)
+        return out
     
     def _build_graph(self, node: Tensor, graph: list = [], visited: set[Tensor] = set()):
         """Perform post-order dfs to topological sort the computational graph"""
@@ -417,6 +451,9 @@ class Tensor:
 
     def __repr__(self):
         return f"data: {self.data}, shape: {self.shape}, requires_grad: {self.requires_grad}".replace("\n", " ")
+
+    def zero_grad(self):
+        self.grad = 0.0
     
     @property
     def T(self):
