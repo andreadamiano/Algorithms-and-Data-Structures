@@ -326,8 +326,9 @@ class Tensor:
             #formula: dL/da = dL/dout * dout/da
             #where:
             #dL/dout: the gradient flowing from downstream (adjoint), with shape (..., m, p), it measures how much the final loss L changes with respect to each entry of out
-            #dout/da: where A has shape (..., m, n) and B has shape (..., n, p), changing a single entry A[i, k] affects the entire row out[i, :] via B[k, :]; contracting over the p columns via dL/dout @ swapaxes(B, -1, -2) sums all downstream paths into shape (..., m, n)
-            #dout/db: changing a single entry B[k, j] affects the entire column out[:, j] via A[:, k]; contracting over the m rows via swapaxes(A, -1, -2) @ dL/dout sums all downstream paths into shape (..., n, p)
+            #dout/da and dout/db: the local gradient, where out measures how much the output of the current node changes if we change the input
+            #dout/da: dL/dA_{ik} = sum_{j=1}^{p} (dL/dC_{ij}) * (dC_{ij}/dA_{ik}), where dC_{ij}/dA_{ik} = B_{kj}
+            #dout/db: dL/dB_{kj} = sum_{i=1}^{m} (dL/dC_{ij}) * (dC_{ij}/dB_{kj}), where dC_{ij}/dB_{kj} = A_{ik}
             #   dL/da = dL/dout @ B^T   
             #   dL/db = A^T @ dL/dout
             #L represents the loss function (composed of smaller operations building the computational graph)
