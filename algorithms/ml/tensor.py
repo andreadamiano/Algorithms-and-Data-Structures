@@ -502,7 +502,7 @@ if __name__ == "__main__":
     #test broadcasting operations
     x = Tensor([[1, 2, 3],[4,5,6]])
     y = Tensor([1,2,3])
-    z = x + y
+    z = x + 2 * y
     z.backward()
     print(z.grad)
     print(x.grad)
