@@ -25,11 +25,11 @@ class Tensor:
         Restore tensor grad to the target shape, since operation may need to broadcast certain dimensions of the input tensor.
         From the chain rule: dL/dx = sum(dL/dzm * dzm/dx)
         """ 
-        if not isinstance(grad, Tensor):
+        if not isinstance(grad, np.ndarray):
             return grad
 
         #collapse the outermost dimensions to get the desired number of dimension
-        while  grad.shape > len(target_shape): 
+        while  len(grad.shape) > len(target_shape): 
             grad = grad.sum(axis=0)
 
         #sum dimensions with size 1 to get the desired shape
@@ -88,7 +88,7 @@ class Tensor:
 
     def __radd__(self, other):
         """
-        This dunder method gets called when __add__ retusn NotImplemented and calls other.__radd__(self). In this case self is the Tensor and other the scalar. 
+        This dunder method gets called when __add__ return NotImplemented and calls other.__radd__(self). In this case self is the Tensor and other the scalar. 
         Add a scalar by a tensor element wise, while supporting broadcasting.
         """
         requires_grad = self.requires_grad 
@@ -154,7 +154,7 @@ class Tensor:
 
     def __rsub__(self, other):
         """
-        This dunder method gets called when __sub__ retusn NotImplemented and calls other.__rsub__(self). In this case self is the Tensor and other the scalar. 
+        This dunder method gets called when __sub__ return NotImplemented and calls other.__rsub__(self). In this case self is the Tensor and other the scalar. 
         Subtract a scalar by a tensor element wise, while supporting broadcasting.
         """
         requires_grad = self.requires_grad 
@@ -220,7 +220,7 @@ class Tensor:
 
     def __rmul__(self, other):
         """
-        This dunder method gets called when __mul__ retusn NotImplemented and calls other.__rmul__(self). In this case self is the Tensor and other the scalar. 
+        This dunder method gets called when __mul__ return NotImplemented and calls other.__rmul__(self). In this case self is the Tensor and other the scalar. 
         Multiply a scalar by a tensor element wise, while supporting broadcasting.
         """
         requires_grad = self.requires_grad 
@@ -286,7 +286,7 @@ class Tensor:
 
     def __rtruediv__(self, other):
         """
-        This dunder method gets called when __truediv__ retusn NotImplemented and calls other.__rtruediv__(self). In this case self is the Tensor and other the scalar. 
+        This dunder method gets called when __truediv__ return NotImplemented and calls other.__rtruediv__(self). In this case self is the Tensor and other the scalar. 
         Divide a scalar by a tensor element wise, while supporting broadcasting.
         """
         requires_grad = self.requires_grad 
@@ -306,11 +306,14 @@ class Tensor:
     def _validate_matmul(self, other):
         if not isinstance(other, Tensor):
             raise Exception(f"Expected tensor for matrix multiplication, got {type(other)}")
+
+        self_inner = self.shape[-1]
+        other_inner = self.shape[-2] if len(other.shape) > 2 else other.shape[-1]  #the other dimensions on the left are treated as batch dimensions 
         
         #shape validation: inner shapes should match
-        if len(self.shape) >= 2 and len(other.shape) >= 2:
-            if self.shape[-1] != other.shape[-2]: #the other dimensions on the left are treated as batch dimensions 
-                raise Exception(f"Cannot perform matri mulitplication: {self.data} @ {other.data}, since inner dimensions doesnt match: {self.shape[-1]} != {other.shape[-2]}")
+        #allow 1d vector to be multiplied as numpy will handle broadcasting
+        if self_inner != other_inner: 
+            raise Exception(f"Cannot perform matri mulitplication: {self.data} @ {other.data}, since inner dimensions doesnt match: {self.shape[-1]} != {other.shape[-2]}")
 
     def __matmul__(self, other: Tensor):
         """
@@ -334,12 +337,32 @@ class Tensor:
             #L represents the loss function (composed of smaller operations building the computational graph)
             #out is the output of the current node 
             if self.requires_grad:
-                grad_self = np.matmul(out.grad, np.swapaxes(other.data, -1, -2)) #instead of using .T which wouild also swap outer dimension for tensor with more then 2 dimension, swap only the first 2 dimensions 
+
+                if out.grad.ndim == 0: #out is a scalar
+                    grad_self = out.grad * other.data
+
+                elif self.data.ndim >= 2 and other.data.ndim == 1: #out is a 1D vector since numpy broadcast self @ other and strip the trailing dimension
+                    grad_self = out.grad[..., None] * other.data[None, :] #identical to (..., m, 1) @ (1, n)
+
+                else:
+                    other_data = np.swapaxes(other.data, -1, -2) if other.data.ndim >= 2 else other.data #instead of using .T which wouild also swap outer dimension for tensor with more then 2 dimension, swap only the first 2 dimensions 
+                    grad_self = np.matmul(out.grad, other_data)
+
                 self.grad += self._unbroadcast(grad_self, self.shape) #remove any brodcaat from the gradient to ensure it has the same shape of self tensor
 
             if other.requires_grad:
-                grad_other = np.matmul(np.swapaxes(self.data, -1, -2), out.grad)
-                other.grad += self._unbroadcast(grad_other, other.shape) 
+
+                if out.grad.ndim == 0:
+                    grad_other =  self.data * out.grad
+
+                elif other.data.ndim >= 2 and self.data.ndim == 1: #out is a 1D vector since numpy broadcast self @ other and strip the trailing dimension
+                    grad_other =  self.data[..., None] * out.grad[None, :] #identical to (..., m, 1) @ (1, n)
+
+                else:
+                    self_data = np.swapaxes(self.data, -1, -2) if self.data.ndim >= 2 else self.data #instead of using .T which wouild also swap outer dimension for tensor with more then 2 dimension, swap only the first 2 dimensions 
+                    grad_other = np.matmul(self_data, out.grad)
+
+                other.grad += self._unbroadcast(grad_other, other.shape) #remove any brodcaat from the gradient to ensure it has the same shape of self tensor
 
         out._backward = _backward
 
@@ -357,6 +380,7 @@ class Tensor:
         """Reshape the tensor to new dimensions"""
         if len(shape) == 1 and isinstance(shape[0], (tuple, list)):
             new_shape = tuple(shape[0])
+
         else:
             new_shape = shape
         
@@ -425,8 +449,14 @@ class Tensor:
         out.parents.append(self)
         return out
     
-    def _build_graph(self, node: Tensor, graph: list = [], visited: set[Tensor] = set()):
+    def _build_graph(self, node: Tensor, graph: list = None, visited: set[Tensor] = None):
         """Perform post-order dfs to topological sort the computational graph"""
+        if graph is None:
+            graph = []
+
+        if visited is None:
+            visited = set()
+
         if node not in visited:
             visited.add(node)
 
@@ -445,7 +475,7 @@ class Tensor:
         print(f"Computational graph:\n {graph}")   
         
         #visit each node of the computational graph in reverse topological order and accumulate gradients going backward
-        self.grad = 1.0 #initialize the gradient of the last node of the computational graph (seeding)
+        self.grad = np.ones(self.shape) #initialize the gradient of the last node of the computational graph (seeding)
         for node in reversed(graph):
             node._backward()
 
@@ -472,9 +502,32 @@ if __name__ == "__main__":
     #test broadcasting operations
     x = Tensor([[1, 2, 3],[4,5,6]])
     y = Tensor([1,2,3])
-    z = x + 2 * y
+    z = x + y
     z.backward()
-    print(z.data)
+    print(z.grad)
+    print(x.grad)
+    print(y.grad)
+
+    #reduction operation
+    z.zero_grad()
+    x.zero_grad()
+    y.zero_grad()
+    print(z.grad)
+    print(x.grad)
+    print(y.grad)
+    w = x.mean()
+    w.backward()
+    print(x.grad)
+
+    #matrix multiplication
+    x.zero_grad()
+    y.zero_grad()
+    z.zero_grad()
+    z = x @ y
+    print(z)
+    z.backward()
+    print(z)
+    print(z.grad)
     print(x.grad)
     print(y.grad)
 
