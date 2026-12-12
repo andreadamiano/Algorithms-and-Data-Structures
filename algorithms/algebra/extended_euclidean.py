@@ -21,9 +21,9 @@ def extended_euclidean(a: int, b: int):
     x = y1
     y = (x1 - y1*floor(a/b))
     this define a relation between the current coefficeints and the next coefficients.
-    This relationship has only one defect, specifies the current coefficient as a function of the next coefficient, so in order to compute them we must first recurse down the algorithm and
-    then bubble up.
-    To find them iteratively instead we must express each of the 2 current number A and B obtained iterating over the euclidean algorithm,
+    This relationship has only one defect, specifies the current coefficient as a function of the next coefficient, 
+    so in order to compute them we must first recurse down the algorithm and then bubble up.
+    To find them iteratively instead we must express each of the 2 current number A and B, obtained iterating over the euclidean algorithm,
     as a linear combination of the original number a and b. As we progress down the Euclidan algorithm the next numbers of the sequence are equal to:
     B' = A - qB
     A' = B
