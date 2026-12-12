@@ -1,4 +1,6 @@
 from __future__ import annotations
+from asyncio import sleep
+from unittest import result
 from typing import Callable
 import numpy as np
 import sys
@@ -448,6 +450,155 @@ class Tensor:
         #keep track of the computational graph
         out.parents.append(self)
         return out
+
+    def sigmoid(self):
+        """
+        Maps any real number to a range (0,1) it allows probability estimation and binary decision
+        """
+        z = np.exp(-np.abs(self.data)) #since the exponent is always <= 0 z cannot overflow 
+        result = np.where(self.data >= 0, 1.0 / (1.0 + z), z / (1.0 + z)) #for x >= 0 use 1 / (1 + z) for x < 0 use z / (1 + z)
+        out = Tensor(data=result, dtype=self.dtype, requires_grad=self.requires_grad)
+
+        def _backward(): 
+            #formula: dL/da = dL/dout * dout/da
+            #where:
+            #dL/dout: the gradient flowing from downstream (adjoint), it measures how much the final loss changes with respect to the node's output 
+            #dout/da and dout/db: the local gradient, where out measures how much the output of the current node changes if we change the input
+            #   d(s(x))/da = s(x) * (1 - s(x))  (the sigmoid function is an elementwise operation)
+            #L represent the loss function (which is compose of many smaller functions bulding the compotuational grapph)
+            #out is the output of the current node 
+            
+            if self.requires_grad: 
+                self_grad = out.data * (1.0 - out.data)
+                self.grad += self._unbroadcast(out.grad * self_grad, self.shape)
+
+        out._backward = _backward
+        
+        #keep track of the computational graph
+        out.parents.append(self)
+        return out
+
+    def relu(self):
+        """
+        It clamps negative values to zero while passing positive values unchanged. 
+        """
+        result = np.maximum(self.data, 0) #simd clamping
+        out = Tensor(data=result, dtype=self.dtype, requires_grad=self.requires_grad)
+
+        def _backward(): 
+            #formula: dL/da = dL/dout * dout/da
+            #where:
+            #dL/dout: the gradient flowing from downstream (adjoint), it measures how much the final loss changes with respect to the node's output 
+            #dout/da and dout/db: the local gradient, where out measures how much the output of the current node changes if we change the input
+            #   d(relu(x))/da = 1 for x > 0, 0 for x < 0 (the relu function is an elementwise operation)
+            #L represent the loss function (which is compose of many smaller functions bulding the compotuational grapph)
+            #out is the output of the current node 
+            
+            if self.requires_grad: 
+                self_grad = (self.data > 0)
+                self.grad += self._unbroadcast(out.grad * self_grad, self.shape)
+
+        out._backward = _backward
+        
+        #keep track of the computational graph
+        out.parents.append(self)
+        return out
+
+    def tanh(self):
+        """
+        Rescales the sigmoid curve to a range (-1, 1) centered around the (0,0).
+        Unlike the sigmoid function that ouput stricly positive values, tanh outputs have zero mean preserving gradient balance across intermediate layers. 
+        """
+        result = np.tanh(self.data)
+        out = Tensor(data=result, dtype=self.dtype, requires_grad=self.requires_grad)
+
+        def _backward(): 
+            #formula: dL/da = dL/dout * dout/da
+            #where:
+            #dL/dout: the gradient flowing from downstream (adjoint), it measures how much the final loss changes with respect to the node's output 
+            #dout/da and dout/db: the local gradient, where out measures how much the output of the current node changes if we change the input
+            #   d(tanh(x))/da = 1 - tanh(x)**2
+            #L represent the loss function (which is compose of many smaller functions bulding the compotuational grapph)
+            #out is the output of the current node 
+            
+            if self.requires_grad: 
+                self_grad = 1.0 - out.data ** 2
+                self.grad += self._unbroadcast(out.grad * self_grad, self.shape)
+
+        out._backward = _backward
+        
+        #keep track of the computational graph
+        out.parents.append(self)
+        return out
+
+    def gelu(self):
+        """
+        It's a smooth (probabilistically motivated) alternative to the relu function which is commonly adopted across modern transformer architectures.
+        It weight inputs by their standard normal cumulative distribution. 
+        Unlike the relu's sharp non-differentiable hinge at x=0, gelu provide a smoooth non zero gradient everywhere. 
+        gelu(x) = x * Phi(x) = 0.5 * x * (1 + erf(x / sqrt(2)))
+        2 common approximations are: 
+        - tanh approximation:
+            gelu(x) ≈ 0.5 * x * (1 + tanh(sqrt(2 / pi) * (x + 0.044715 * x^3)))
+        - logistic sigmoid approximation:
+            gelu(x) ≈ x * sigmoid(1.702 * x)
+        """
+        x = 1.702 * self.data
+        z = np.exp(-np.abs(x)) #since the exponent is always <= 0 z cannot overflow 
+        sigmoid = np.where(z >= 0, 1.0 / (1.0 + z), z / (1.0 + z)) #for x >= 0 use 1 / (1 + z) for x < 0 use z / (1 + z)
+        result = self.data * sigmoid 
+        out = Tensor(data=result, dtype=self.dtype, requires_grad=self.requires_grad)
+
+        def _backward(): 
+            #formula: dL/da = dL/dout * dout/da
+            #where:
+            #dL/dout: the gradient flowing from downstream (adjoint), it measures how much the final loss changes with respect to the node's output 
+            #dout/da and dout/db: the local gradient, where out measures how much the output of the current node changes if we change the input
+            #   d(tanh(x))/da = s(1.702 * x) + 1.702 * s(1.702 * x) * (1 - s(1.702 * x))
+            #L represent the loss function (which is compose of many smaller functions bulding the compotuational grapph)
+            #out is the output of the current node 
+            
+            if self.requires_grad: 
+                self_grad = out.data + self.data * 1.702 * out.data * (1 -out.data)
+                self.grad += self._unbroadcast(out.grad * self_grad, self.shape)
+
+        out._backward = _backward
+        
+        #keep track of the computational graph
+        out.parents.append(self)
+        return out
+
+    def softmax(self):
+        """
+        Generalizes the sigmoid function to multidimensional vectors, converting logic scores into a normalized categorical probabily distribution that sums to 1.0,
+        It takes a vector as input and turns it into a probability distribution, where all outputs of the group sums up to 1.0. 
+        """
+        x = self.data - np.max(self.data, axis=-1, keepdims=True) #normalize the value along each inner row subtracting  the max to avoid float overflow
+        exp = np.exp(x) 
+        result = exp / np.sum(exp, axis=-1, keepdims=True) #sum exponentials per row and divide so each row sums to 1
+        out = Tensor(data=result, dtype=self.dtype, requires_grad=self.requires_grad)
+
+        def _backward(): 
+            #formula: dL/da = dL/dout * dout/da
+            #where:
+            #dL/dout: the gradient flowing from downstream (adjoint), it measures how much the final loss changes with respect to the node's output 
+            #   dL/dx_j = sum_i (g_i * ds_i/dx_j) = sum_i (g_i * softmax_i * (delta_ij - softmax_j)) = s_j * (g_j - sum_i g_i * s_i)
+            #dout/da and dout/db: the local gradient, where out measures how much the output of the current node changes if we change the input
+            #   d(softmax(x)_i)/dx_j = softmax_i * (delta_ij - softmax_j), where i is ith output of the softmax for the input vector:
+            #   where delta_ij = 1 for i == j and delta_ij = 0 for i != j
+            #L represent the loss function (which is compose of many smaller functions bulding the compotuational grapph)
+            #out is the output of the current node 
+            
+            if self.requires_grad: 
+                avg = np.sum(out.grad * out.data, axis=-1, keepdims=True)
+                grad = out.data * (out.grad - avg)
+                self.grad += self._unbroadcast(grad, self.shape)
+
+        out._backward = _backward
+        
+        #keep track of the computational graph
+        out.parents.append(self)
+        return out
     
     def _build_graph(self, node: Tensor, graph: list = None, visited: set[Tensor] = None):
         """Perform post-order dfs to topological sort the computational graph"""
@@ -531,10 +682,39 @@ if __name__ == "__main__":
     print(x.grad)
     print(y.grad)
 
-    #test reshape and matrix multiplications
+    #reshape 
     y.reshape(-1,1) #reshape into a column vector 
-    z = x.matmul(y)
-    print(z.data)
+    print(y.data)
     
-    #test transpose
+    #transpose
     print(x.T.data)
+
+    #nonlinear activation functions
+    x.zero_grad()
+    s = x.sigmoid()
+    s.backward()
+    print(s.data)
+    print(x.grad)
+
+    r = Tensor([[-1.0, 0, 4], [100, -3.0, -7.1]])
+    s = r.relu()
+    s.backward()
+    print(s.data)
+    print(r.grad)
+
+    t = Tensor([0.5, 0.1, 3])
+    s = t.tanh()
+    s.backward()
+    print(s.data)
+    print(t.grad)
+
+    t.zero_grad()
+    g = t.gelu()
+    g.backward()
+    print(g.data)
+    print(t.grad)
+
+    x.zero_grad()
+    s.zero_grad()
+    s = x.softmax()
+    print(s.data)
