@@ -2,7 +2,7 @@ def _rob(houses: list[int]) -> int:
     prev_rob, prev_prev_rob = 0, 0
 
     for house in houses:
-        if house + prev_prev_rob > prev_rob: #choose to not rob the previous house
+        if house + prev_prev_rob > prev_rob: #choose not to rob the previous house and rob the current instead
             prev_prev_rob, prev_rob = prev_rob, prev_prev_rob + house
         
         else:  #choose not to rob the current house
