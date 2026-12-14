@@ -85,7 +85,7 @@ def remove_cactus(n, m, edges):
     cycles, _ = find_cycles(adj_dict, cycles)
 
     # from the linearity of expectations: E[connected components] = E[V] - E[E] + E[cycles]
-    e_e = ((INV4) * m) % MOD  # sum of probabilities that an edge remains
+    e_e = ((INV4) * m) % MOD  # sum of probabilities that an edge remain
     e_v = ((INV2) * n) % MOD  # sum of probabilities that a vertex remain
     e_cycle = (sum(pow(INV2, len(cycle), MOD) for cycle in cycles) % MOD)  # sum of probabilities that a cycle remain
     e_components = (e_v - e_e + e_cycle) % MOD
@@ -108,7 +108,7 @@ def remove_cactus(n, m, edges):
     # the edges that share 1 vertex
     # the edges that shares 0 vertex
     # to find all the pair of edges sharing 1 vertex compute sum_{i} deg(i)(deg(i)-1) (we count every pair twice since xixj element of the matrix is the same as xjxi)
-    a = sum(deg * (deg - 1) for deg in degs.values()) #this represent the number of ways to choose 2 disting ordered edges 
+    a = sum(deg * (deg - 1) for deg in degs.values()) #this represent the number of ways to choose 2 distinct edges that shares the current vertex
     e_e_2 = ((INV4) * m + a * (INV8) + (m**2 - m - a) * (INV16)) % MOD
 
     # in the case of cycle-cycle pair the expectation of the off-diagonal c1 and c2 depends on the number of vertex they share
@@ -126,7 +126,7 @@ def remove_cactus(n, m, edges):
     #the off-diagonal elements represents the probability of having a vertex which is not part of the considered edge
     e_v_e = (((INV4) * 2 * m + (n * m - 2 * m) * (INV8)) % MOD)  
 
-    #the off-diagonal elements represents the probability of having that is not part of the current cycle 
+    #the off-diagonal elements represents the probability of having an edge that is not part of the current cycle 
     e_v_c = 0
     for cycle in cycles:
         cycle_len = len(cycle)
