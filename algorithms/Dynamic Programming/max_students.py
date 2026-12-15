@@ -6,7 +6,7 @@ def max_students(seats: list[list]):
     """
     m = len(seats)
     n = len(seats[0])
-    validity = []
+    validity = [] #list of valid bitmasks
 
     #encode each valid position inside a bitmasks 
     for i in range(m):
@@ -16,7 +16,7 @@ def max_students(seats: list[list]):
         validity.append(bitmask)
 
     #initialize dp table
-    dp = [[-1] * (1 << n) for _ in range(m + 1)]  #dp[row][mask] store the max students  (the dimension of the bitmask is large enough to store all possible 2^n combinations)
+    dp = [[-1] * (1 << n) for _ in range(m + 1)]  #dp[row][mask] store the max students up untill row row (the dimension of the bitmask is large enough to store all possible 2^n combinations)
     dp[0][0] = 0 #base case
 
     for i in range(1, m + 1): 
@@ -24,8 +24,9 @@ def max_students(seats: list[list]):
         for j in range(1 << n): #brute forcely generate j, which represent a random bitmask to validate 
             if (j & row_mask) == j and not (j & (j >> 1)):#check that each student is placed in a valid seat and there are no adjacent students
                 cnt = bin(j).count('1') #count all 1 inside the bitmask s
-                for k in range(1 << n): #brute forcely generate k, which represent a random bitmask that represent the disposition of the students in the previous row 
-                    #check if dp[i][j] may transit from dp[i-1][k]
+                for k in range(1 << n): 
+                    #brute forcely generate k, which represent a random bitmask that represent the disposition of the students in the previous row 
+                    #the idea is to check if a transition  from the previous state dp[i-1][k] to the current is possible dp[i][j]
                     #!(j & (k >> 1)): no students in the upper left positions
 				    #!((j >> 1) & k): no students in the upper right positions
 				    #dp[i - 1][k] != -1: the previous state is valid
