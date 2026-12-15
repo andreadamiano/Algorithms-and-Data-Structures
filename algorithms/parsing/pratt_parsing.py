@@ -95,12 +95,10 @@ class PrattParser:
     def get_precedence(self):
         if not self.tokens:
             return 0
-        infix_parser = self.infix_parselets.get(self.tokens[0].type)
+
+        infix_parser = self.infix_parselets.get(self.tokens[0].type) #check how strongly the subsequent parselet can aabtract the next token compared to the current parselet
         return infix_parser.precedence if infix_parser else 0
 
-
-# Here we define the parselets that we're going to use
-# in our parser:
 
 # Prefix Parselets:
 def parse_scalar(_parser, token):
@@ -126,13 +124,10 @@ class BinaryOperatorParselet:
         self.precedence = precedence
 
     def __call__(self, parser, left, token):
-        right = parser.parse(self.precedence)
+        right = parser.parse(self.precedence) #parse right token first with the parselet defined precedence
         return ('OP_' + token.type.value, left, right)
 
 
-# Here is where we construct our actual parser.
-# It's not a grammar, but it isn't too far from one either,
-# it gives a bird's-eye view of the language.
 class Parser(PrattParser):
     def __init__(self, raw_tokens):
         super().__init__(raw_tokens)
@@ -143,10 +138,8 @@ class Parser(PrattParser):
         self.prefix_parselets[TokenType.LPAREN] = parse_group
 
         self.infix_parselets[TokenType.ASSIGNMENT] = BinaryOperatorParselet(1)
-
         self.infix_parselets[TokenType.PLUS] = BinaryOperatorParselet(5)
         self.infix_parselets[TokenType.MINUS] = BinaryOperatorParselet(5)
-
         self.infix_parselets[TokenType.MUL] = BinaryOperatorParselet(7)
         self.infix_parselets[TokenType.DIV] = BinaryOperatorParselet(7)
 

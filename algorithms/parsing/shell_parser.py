@@ -86,12 +86,12 @@ class ShellParser:
         if self.input_pos >= self.input_len:
             return None
 
-        value = ""
-
-        while self.input_pos < self.input_len and (curr_char := input[self.input_pos]) == " ":
+        while self.input_pos < self.input_len and (curr_char := input[self.input_pos]) == " ":  #consume empty spaces
             self.input_pos += 1
 
-        match input[self.input_pos]:
+        value = input[self.input_pos]
+
+        match value:
             case '|' | '(' | ')' | ';' | '&' | '>' | '<':
                 token_type = TokenType(curr_char)
 
@@ -102,7 +102,6 @@ class ShellParser:
 
             case _ :
                 token_type = TokenType.ATOM
-
                 curr_char = input[self.input_pos]
 
                 if curr_char == '"':
@@ -135,16 +134,16 @@ class ShellParser:
 
     def parse_shell_commands(self, input: str):
         """
-        Recursive descent parser that handles manually the operator precedence, which is from lowest to highest:
+        Recursive descent parser that handles operator precedence, which is from lowest to highest:
             1) background & and sequentials ; , postfix operator
             2) pipe | , infix operator
             3) redirections < > , infix operator
             4) commands and arguments , prefix operator
             5) blocks () , prefix operator
 
-        The idea behind this recursive descent parser is to manually define parselet for each operator 
-        recursing down the higher level precedence operator parselets, scanning the whole input string only once. 
-        Once the higher precedence parselet have finished the recursive functions will bubble up and the lower level precedence parselet operator 
+        The idea behind this recursive descent parser is to define a parselet for each operator 
+        recursing down starting from the lower level precedence operator parselet, scanning the whole input string only once. 
+        Once the higher precedence parselet have finished, the recursive functions will bubble up and the lower level precedence parselet  
         will work on the next part of the input merging eventually with the previously parsed input
         """
         self.input_len = len(input)
@@ -156,7 +155,7 @@ class ShellParser:
             command = self._parse_pipe(input)
 
             if (next_char := self._peek(input)) and next_char in ";&":
-                token: Token = self._get_token(input)
+                token: Token = self._get_token(input) #consume previously peaked token
 
                 match token.type:
 
@@ -173,7 +172,6 @@ class ShellParser:
                             command = ListCommand(command)
                             right = self._parse_line(input)
                             command.right = right
-
 
             return command
 
@@ -251,6 +249,7 @@ if __name__ == "__main__":
     shell_input = 'echo "ciao"'
     shell_input = 'echo "ciao coma va?"'
     shell_input = 'echo ciao coma va?'
+    shell_input = "<"
     # shell_input = "(a | b) < c"
     # shell_input = "((a | b) < c ; d & ; e) &"
 
