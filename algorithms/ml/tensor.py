@@ -332,8 +332,9 @@ class Tensor:
             #where:
             #dL/dout: the gradient flowing from downstream (adjoint), with shape (..., m, p), it measures how much the final loss L changes with respect to each entry of out
             #dout/da and dout/db: the local gradient, where out measures how much the output of the current node changes if we change the input
-            #dout/da: dL/dA_{ik} = sum_{j=1}^{p} (dL/dC_{ij}) * (dC_{ij}/dA_{ik}), where dC_{ij}/dA_{ik} = B_{kj}
-            #dout/db: dL/dB_{kj} = sum_{i=1}^{m} (dL/dC_{ij}) * (dC_{ij}/dB_{kj}), where dC_{ij}/dB_{kj} = A_{ik}
+            #out: C = A @ B 
+            #dout/da: dL/dA_{ik} = sum_{j=1}^{p} (dL/dC_{ij}) * (dC_{ij}/dA_{ik}) = sum_{j=1}^{p} (dL/dC_{ij} * B_kj) (since dC_{ij}/dA_{ik} = d(A_ik * B_kj)/dA_ik = B_kj)
+            #dout/db: dL/dB_{kj} = sum_{i=1}^{m} (dL/dC_{ij}) * (dC_{ij}/dB_{kj}) = sum_{j=1}^{p} (dL/dC_{ij} * A_ik) (since dC_{ij}/dB_{kj} = d(A_ik * B_kj)/dA_jk = A_ik)
             #   dL/da = dL/dout @ B^T   
             #   dL/db = A^T @ dL/dout
             #L represents the loss function (composed of smaller operations building the computational graph)
@@ -570,10 +571,10 @@ class Tensor:
 
     def softmax(self):
         """
-        Generalizes the sigmoid function to multidimensional vectors, converting logic scores into a normalized categorical probabily distribution that sums to 1.0,
+        Generalizes the sigmoid function to multidimensional vectors, converting logit scores into a normalized categorical probabily distribution that sums to 1.0,
         It takes a vector as input and turns it into a probability distribution, where all outputs of the group sums up to 1.0. 
         """
-        x = self.data - np.max(self.data, axis=-1, keepdims=True) #normalize the value along each inner row subtracting  the max to avoid float overflow
+        x = self.data - np.max(self.data, axis=-1, keepdims=True) #normalize the value along each inner row subtracting the max of each row to avoid float overflow
         exp = np.exp(x) 
         result = exp / np.sum(exp, axis=-1, keepdims=True) #sum exponentials per row and divide so each row sums to 1
         out = Tensor(data=result, dtype=self.dtype, requires_grad=self.requires_grad)
@@ -584,7 +585,7 @@ class Tensor:
             #dL/dout: the gradient flowing from downstream (adjoint), it measures how much the final loss changes with respect to the node's output 
             #   dL/dx_j = sum_i (g_i * ds_i/dx_j) = sum_i (g_i * softmax_i * (delta_ij - softmax_j)) = s_j * (g_j - sum_i g_i * s_i)
             #dout/da and dout/db: the local gradient, where out measures how much the output of the current node changes if we change the input
-            #   d(softmax(x)_i)/dx_j = softmax_i * (delta_ij - softmax_j), where i is ith output of the softmax for the input vector:
+            #   d(softmax(x)_i)/dx_j = softmax_i * (delta_ij - softmax_j), where i is the ith output of the softmax for the ith input vector:
             #   where delta_ij = 1 for i == j and delta_ij = 0 for i != j
             #L represent the loss function (which is compose of many smaller functions bulding the compotuational grapph)
             #out is the output of the current node 
@@ -717,4 +718,6 @@ if __name__ == "__main__":
     x.zero_grad()
     s.zero_grad()
     s = x.softmax()
+    s.backward()
     print(s.data)
+    print(x.grad)
