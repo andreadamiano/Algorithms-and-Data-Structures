@@ -19,9 +19,10 @@ class KdTree:
         self.data = None
         self.root = Node()
 
-    def _split(self, indices, curr, level = 0):
+    def _split(self, indices, node, level = 0):
 
         if len(indices) <= self.max_bucket:
+            node.elements = indices #store indices at the leaf node
             return
 
         dimension =  level % self.dimensions
@@ -31,20 +32,36 @@ class KdTree:
         right = indices[dimension_col > median]
 
         #split array
-        curr.left = Node(left, curr)
-        curr.right = Node(right, curr)
-        curr.median = median
-        curr.dimension = dimension
+        node.left = Node(parent = node)
+        node.right = Node(parent = node)
+        node.median = median
+        node.dimension = dimension
         
         #recurse
-        self._split(left, curr.left, level+1)
-        self._split(right, curr.right, level+1)
+        self._split(left, node.left, level+1)
+        self._split(right, node.right, level+1)
 
     def split(self, data):
         self.data = np.asarray(data, dtype=float) #convert data into a numpy array
         indices = np.arange(len(self.data))
         self._split(indices, self.root)
 
+    def find(self, point):
+        curr_node = self.root
+        level = 0
+
+        while curr_node.median:
+            dimension = level % self.dimensions
+
+            if point[dimension] <= curr_node.median:
+                curr_node = curr_node.left
+
+            else:
+                curr_node = curr_node.right
+
+            level += 1
+
+        return self.data[curr_node.elements]
 
 if __name__ == "__main__":
     kd_tree = KdTree(3, 1)
@@ -61,4 +78,4 @@ if __name__ == "__main__":
         (4.75, -1.75, 9.0),
     ]
     kd_tree.split(data)
-    a = 1
+    print(kd_tree.find([-1.0, 2.0, 3.0]))
