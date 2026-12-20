@@ -32,7 +32,7 @@
       "justMyCode": true,
       "cwd": "${fileDirname}",
       // "cwd": "${workspaceFolder}",
-      "args": ["--file", "shakespeare.txt"]
+    //   "args": ["--file", "shakespeare.txt"]
     }
   ]
 }
