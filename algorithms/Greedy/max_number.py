@@ -1,7 +1,7 @@
 def prep(nums, k):
     """Get best subsequence"""
     drop = len(nums) - k
-    out = []  #monotonic decreasing stack 
+    out = []  #monotonic decreasing stack of length k
     for num in nums:
         while drop and out and num > out[-1]:
             out.pop()
@@ -14,7 +14,9 @@ def merge(a, b):
     i = j = 0
 
     while i < len(a) and j < len(b):
-        if a[i:] > b[j:]:  # compare subarrays lexicographically 
+        #compare subarrays lexicographically instead of comparing single numbers 
+        #this allow that the highest digit always surfaces as early as possible making the absolute highest number
+        if a[i:] > b[j:]:  
             out.append(a[i])
             i += 1
         else:
@@ -27,14 +29,12 @@ def merge(a, b):
 
 
 def max_number(nums1, nums2, k):
-    print([merge(prep(nums1, i), prep(nums2, k-i))
-           for i in range(k+1)
-           if i <= len(nums1) and k-i <= len(nums2)])
-    
+    """
+    Create the max number of length k from digits of the 2 numbers
+    """
+    print([merge(prep(nums1, i), prep(nums2, k-i)) for i in range(k+1) if i <= len(nums1) and k-i <= len(nums2)])
 
-    return max(merge(prep(nums1, i), prep(nums2, k-i))
-           for i in range(k+1)
-           if i <= len(nums1) and k-i <= len(nums2))  # (for _ in range()) syntax builds a generator
+    return max(merge(prep(nums1, i), prep(nums2, k-i)) for i in range(k+1) if i <= len(nums1) and k-i <= len(nums2))  # (for _ in range()) syntax builds a generator
 
 
 
