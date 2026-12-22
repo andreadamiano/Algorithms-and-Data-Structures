@@ -2,8 +2,8 @@ def calculateMinimumHP(dungeon):
     lx = len(dungeon[0]) 
     ly = len(dungeon)
 
-    dp = [[float("inf") for _ in range(lx+1)] for _ in range(ly+1)] #every state store the minHP to reach that position
-    dp[ly][lx - 1] = 1
+    dp = [[float("inf") for _ in range(lx+1)] for _ in range(ly+1)] #dp[i][j] store the minHP to reach position (i,j)
+    dp[ly][lx - 1] = 1 #in order to reach the final destination the minHP at the end should be 1  
     dp[ly - 1][lx] = 1
     
     for y in range(ly-1, -1, -1):
