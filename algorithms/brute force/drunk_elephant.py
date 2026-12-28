@@ -1,8 +1,11 @@
 def arrest_elephants(m, k, tests):
-    """brute force bitmask solution"""
+    """
+    problem: https://www.codechef.com/JAN13/problems/LEALCO
+    brute force bitmask solution
+    """
     n = len(tests)
 
-    for mask in range(0, (1<<n)): #the generated mask can increase the score of the ith elefant by 1 
+    for mask in range(0, (1<<n)): #the generated mask can increase the score of the ith elefants by 1 
 
         for i in range(0, n-k+1):
             max_test = 0
@@ -10,11 +13,12 @@ def arrest_elephants(m, k, tests):
 
             #test every sliding window
             for j in range(i, i+k):
-                current_test = tests[j] + ((mask >> j) & 1)
+                current_test = tests[j] + ((mask >> j) & 1) #increase the score of the ith elefant by 1 if included in the bitmask
 
                 if current_test > max_test:
                     max_num = 1
                     max_test = current_test
+
                 elif current_test == max_test:
                     max_num += 1
                 
@@ -23,7 +27,7 @@ def arrest_elephants(m, k, tests):
                 break
         
         if max_num < m:
-            return mask.bit_count()
+            return mask.bit_count() #return the min number of operations required to avoid the arrest
     
     return -1
 
