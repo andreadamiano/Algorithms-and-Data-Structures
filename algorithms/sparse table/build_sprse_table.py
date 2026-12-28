@@ -2,7 +2,7 @@ import math
 
 def build_sparse_table(array: list):
     """table
-    The sparse table stores at each cell the min element in the range of lenght 2^i
+    The sparse table stores at each cell the min element in the range of length 2^i
     """
     n = len(array)
     log_n = int(math.log2(n)) + 1  #+1 to store also the base case inside the dp table
